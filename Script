@@ -1,1 +1,654 @@
+-- =====================================================================
+-- TELEPORT SYSTEM v7.6 | by KiselST
+-- Teleport сверху, Настройки под ним. Помощь и Поддержка УБРАНЫ.
+-- =====================================================================
 
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+local tweenService = game:GetService("TweenService")
+local userInputService = game:GetService("UserInputService")
+
+-- ========================================
+-- ПЕРЕМЕННЫЕ
+-- ========================================
+local savedPosition = nil
+local isDraggingGUI = false
+local isDraggingSmall = false
+local dragStart = nil
+local startPos = nil
+local isMinimized = false
+local scriptActive = true
+local inSettings = false
+
+-- ========================================
+-- УВЕДОМЛЕНИЯ
+-- ========================================
+local function showNotification(title, text, icon)
+    if not screenGui or not screenGui.Parent then return end
+    local notifContainer = Instance.new("Frame")
+    notifContainer.Size = UDim2.new(0, 320, 0, 70)
+    notifContainer.Position = UDim2.new(1, -20, 1, -90)
+    notifContainer.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+    notifContainer.BackgroundTransparency = 0.1
+    notifContainer.BorderSizePixel = 1
+    notifContainer.BorderColor3 = Color3.fromRGB(255, 215, 0)
+    notifContainer.ClipsDescendants = true
+    notifContainer.Parent = screenGui
+    local notifCorner = Instance.new("UICorner")
+    notifCorner.CornerRadius = UDim.new(0, 12)
+    notifCorner.Parent = notifContainer
+    local iconLabel = Instance.new("TextLabel")
+    iconLabel.Size = UDim2.new(0, 40, 0, 40)
+    iconLabel.Position = UDim2.new(0, 10, 0, 15)
+    iconLabel.BackgroundTransparency = 1
+    iconLabel.Text = icon or "✅"
+    iconLabel.TextSize = 30
+    iconLabel.Parent = notifContainer
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(1, -60, 0, 25)
+    titleLabel.Position = UDim2.new(0, 60, 0, 8)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Text = title or "Уведомление"
+    titleLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+    titleLabel.TextSize = 16
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.Parent = notifContainer
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, -60, 0, 25)
+    textLabel.Position = UDim2.new(0, 60, 0, 33)
+    textLabel.BackgroundTransparency = 1
+    textLabel.Text = text or ""
+    textLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    textLabel.TextSize = 14
+    textLabel.Font = Enum.Font.Gotham
+    textLabel.TextXAlignment = Enum.TextXAlignment.Left
+    textLabel.Parent = notifContainer
+    notifContainer.Position = UDim2.new(1, -20, 1, -90)
+    local tweenIn = tweenService:Create(notifContainer, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Position = UDim2.new(1, -340, 1, -90)
+    })
+    tweenIn:Play()
+    wait(3)
+    local tweenOut = tweenService:Create(notifContainer, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Position = UDim2.new(1, -20, 1, -90)
+    })
+    tweenOut:Play()
+    wait(0.3)
+    notifContainer:Destroy()
+end
+
+-- ========================================
+-- GUI
+-- ========================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "KiselST_Teleport"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- ========================================
+-- 1. ЗАГРУЗКА
+-- ========================================
+local loadingFrame = Instance.new("Frame")
+loadingFrame.Size = UDim2.new(1, 0, 1, 0)
+loadingFrame.BackgroundTransparency = 1
+loadingFrame.Parent = screenGui
+
+for i = 1, 25 do
+    local petal = Instance.new("TextLabel")
+    petal.Size = UDim2.new(0, 20, 0, 20)
+    petal.Position = UDim2.new(math.random() * 0.9 + 0.05, 0, math.random() * 0.9 + 0.05, 0)
+    petal.BackgroundTransparency = 1
+    petal.Text = "🌸"
+    petal.TextSize = 20 + math.random(0, 10)
+    petal.TextColor3 = Color3.fromRGB(255, 200, 220)
+    petal.TextTransparency = 0.2 + math.random() * 0.3
+    petal.Rotation = math.random(0, 360)
+    petal.Parent = loadingFrame
+    local speed = 0.3 + math.random() * 0.5
+    local drift = (math.random() - 0.5) * 0.3
+    coroutine.wrap(function()
+        local y = petal.Position.Y.Scale
+        local x = petal.Position.X.Scale
+        while loadingFrame.Parent do
+            y = y + 0.003 * speed
+            x = x + drift * 0.001
+            if y > 1.1 then y = -0.1 x = math.random() * 0.9 + 0.05 end
+            if x > 1.05 then x = -0.05 end
+            if x < -0.05 then x = 1.05 end
+            petal.Position = UDim2.new(x, 0, y, 0)
+            petal.Rotation = petal.Rotation + (0.5 + math.random() * 0.5)
+            wait(0.05)
+        end
+    end)()
+end
+
+local animContainer = Instance.new("Frame")
+animContainer.Size = UDim2.new(0, 500, 0, 80)
+animContainer.Position = UDim2.new(0.5, -250, 0.5, -40)
+animContainer.BackgroundTransparency = 1
+animContainer.Parent = loadingFrame
+
+local fullTextLabel = Instance.new("TextLabel")
+fullTextLabel.Size = UDim2.new(0, 500, 0, 80)
+fullTextLabel.Position = UDim2.new(0, 0, 0, 0)
+fullTextLabel.BackgroundTransparency = 1
+fullTextLabel.Text = "Teleport by KiselST"
+fullTextLabel.TextColor3 = Color3.fromRGB(255, 200, 220)
+fullTextLabel.TextSize = 44
+fullTextLabel.Font = Enum.Font.GothamBold
+fullTextLabel.TextStrokeTransparency = 0.2
+fullTextLabel.TextStrokeColor3 = Color3.fromRGB(200, 100, 150)
+fullTextLabel.TextXAlignment = Enum.TextXAlignment.Center
+fullTextLabel.TextTransparency = 1
+fullTextLabel.Parent = animContainer
+
+wait(0.5)
+local tweenText = tweenService:Create(fullTextLabel, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+    TextTransparency = 0
+})
+tweenText:Play()
+wait(1.5)
+local tweenOut2 = tweenService:Create(fullTextLabel, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+    TextTransparency = 1
+})
+tweenOut2:Play()
+wait(0.5)
+loadingFrame:Destroy()
+
+-- ========================================
+-- 2. ОСНОВНОЕ ОКНО
+-- ========================================
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 280, 0, 280)
+mainFrame.Position = UDim2.new(0.5, -140, 0.5, -140)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 5, 40)
+mainFrame.BackgroundTransparency = 0.15
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 18)
+mainCorner.Parent = mainFrame
+
+local glow = Instance.new("Frame")
+glow.Size = UDim2.new(1, 8, 1, 8)
+glow.Position = UDim2.new(0, -4, 0, -4)
+glow.BackgroundColor3 = Color3.fromRGB(200, 100, 180)
+glow.BackgroundTransparency = 0.5
+glow.BorderSizePixel = 1
+glow.BorderColor3 = Color3.fromRGB(255, 180, 220)
+glow.ZIndex = 0
+glow.Parent = mainFrame
+local glowCorner = Instance.new("UICorner")
+glowCorner.CornerRadius = UDim.new(0, 22)
+glowCorner.Parent = glow
+
+-- ЛЕПЕСТКИ
+local petalContainer = Instance.new("Frame")
+petalContainer.Size = UDim2.new(1, 0, 1, 0)
+petalContainer.Position = UDim2.new(0, 0, 0, 0)
+petalContainer.BackgroundTransparency = 1
+petalContainer.ClipsDescendants = true
+petalContainer.ZIndex = 0
+petalContainer.Parent = mainFrame
+
+for i = 1, 15 do
+    local petal = Instance.new("TextLabel")
+    petal.Size = UDim2.new(0, 16, 0, 16)
+    petal.Position = UDim2.new(math.random() * 0.9 + 0.05, 0, math.random() * 0.9 + 0.05, 0)
+    petal.BackgroundTransparency = 1
+    petal.Text = "🌸"
+    petal.TextSize = 14 + math.random(0, 8)
+    petal.TextColor3 = Color3.fromRGB(255, 200, 220)
+    petal.TextTransparency = 0.3 + math.random() * 0.3
+    petal.Rotation = math.random(0, 360)
+    petal.ZIndex = 0
+    petal.Parent = petalContainer
+    local speed = 0.2 + math.random() * 0.4
+    local drift = (math.random() - 0.5) * 0.2
+    coroutine.wrap(function()
+        local y = petal.Position.Y.Scale
+        local x = petal.Position.X.Scale
+        while scriptActive and petal.Parent do
+            y = y + 0.002 * speed
+            x = x + drift * 0.001
+            if y > 1.1 then y = -0.1 x = math.random() * 0.9 + 0.05 end
+            if x > 1.05 then x = -0.05 end
+            if x < -0.05 then x = 1.05 end
+            petal.Position = UDim2.new(x, 0, y, 0)
+            petal.Rotation = petal.Rotation + (0.3 + math.random() * 0.5)
+            wait(0.06)
+        end
+    end)()
+end
+
+-- ========================================
+-- 3. ЗАГОЛОВОК TELEPORT (СЛЕВА)
+-- ========================================
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 40)
+titleBar.Position = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundTransparency = 1
+titleBar.Parent = mainFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -90, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Teleport"
+title.TextColor3 = Color3.fromRGB(255, 200, 220)
+title.TextSize = 22
+title.Font = Enum.Font.GothamBold
+title.TextStrokeTransparency = 0.2
+title.TextStrokeColor3 = Color3.fromRGB(200, 100, 180)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextYAlignment = Enum.TextYAlignment.Center
+title.ZIndex = 2
+title.Parent = titleBar
+
+local line = Instance.new("Frame")
+line.Size = UDim2.new(0.85, 0, 0, 2)
+line.Position = UDim2.new(0.075, 0, 0, 42)
+line.BackgroundColor3 = Color3.fromRGB(200, 100, 180)
+line.BackgroundTransparency = 0.3
+line.ZIndex = 2
+line.Parent = mainFrame
+
+-- ========================================
+-- 4. СТАТУС
+-- ========================================
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -20, 0, 25)
+statusLabel.Position = UDim2.new(0, 10, 0, 52)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "● Нет сохраненной точки"
+statusLabel.TextColor3 = Color3.fromRGB(200, 180, 210)
+statusLabel.TextSize = 15
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextXAlignment = Enum.TextXAlignment.Center
+statusLabel.ZIndex = 2
+statusLabel.Parent = mainFrame
+
+-- ========================================
+-- 5. ОСНОВНЫЕ КНОПКИ
+-- ========================================
+local mainButtons = {}
+local function createButton(text, yPos, color, callback)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(0.85, 0, 0, 44)
+    container.Position = UDim2.new(0.075, 0, 0, yPos)
+    container.BackgroundTransparency = 1
+    container.ZIndex = 2
+    container.Parent = mainFrame
+    table.insert(mainButtons, container)
+    
+    local btnGlow = Instance.new("Frame")
+    btnGlow.Size = UDim2.new(1, 6, 1, 6)
+    btnGlow.Position = UDim2.new(0, -3, 0, -3)
+    btnGlow.BackgroundColor3 = color or Color3.fromRGB(200, 100, 180)
+    btnGlow.BackgroundTransparency = 0.4
+    btnGlow.BorderSizePixel = 1
+    btnGlow.BorderColor3 = Color3.fromRGB(255, 200, 220)
+    btnGlow.ZIndex = 0
+    btnGlow.Parent = container
+    local glowCorner2 = Instance.new("UICorner")
+    glowCorner2.CornerRadius = UDim.new(0, 12)
+    glowCorner2.Parent = btnGlow
+    
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 10, 55)
+    btn.BackgroundTransparency = 0.2
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 17
+    btn.Font = Enum.Font.GothamBold
+    btn.AutoButtonColor = false
+    btn.BorderSizePixel = 0
+    btn.ZIndex = 2
+    btn.Parent = container
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 12)
+    btnCorner.Parent = btn
+    
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+createButton("💾 Сохранить", 90, Color3.fromRGB(200, 100, 180), function()
+    if character and character.Parent then
+        local pos = humanoidRootPart.Position
+        savedPosition = pos
+        statusLabel.Text = "✅ Сохранено: " .. string.format("%.0f, %.0f, %.0f", pos.X, pos.Y, pos.Z)
+        statusLabel.TextColor3 = Color3.fromRGB(150, 255, 150)
+    else
+        statusLabel.Text = "❌ Ошибка!"
+        statusLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+    end
+end)
+
+createButton("🌀 Телепорт", 142, Color3.fromRGB(200, 80, 180), function()
+    if savedPosition then
+        if character and character.Parent and humanoidRootPart then
+            humanoidRootPart.CFrame = CFrame.new(savedPosition)
+            statusLabel.Text = "🌀 Телепорт выполнен!"
+            statusLabel.TextColor3 = Color3.fromRGB(255, 200, 100)
+        end
+    else
+        statusLabel.Text = "⚠️ Нет сохраненной точки!"
+        statusLabel.TextColor3 = Color3.fromRGB(255, 200, 50)
+    end
+end)
+
+createButton("🗑️ Очистить", 194, Color3.fromRGB(150, 80, 140), function()
+    savedPosition = nil
+    statusLabel.Text = "● Точка удалена"
+    statusLabel.TextColor3 = Color3.fromRGB(200, 180, 210)
+end)
+
+-- ========================================
+-- 6. НАСТРОЙКИ (ОТДЕЛЬНОЕ МЕНЮ) — БЕЗ ТЕЛЕГРАМА
+-- ========================================
+local settingsFrame = Instance.new("Frame")
+settingsFrame.Size = UDim2.new(1, 0, 1, 0)
+settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+settingsFrame.BackgroundTransparency = 1
+settingsFrame.Visible = false
+settingsFrame.ZIndex = 3
+settingsFrame.Parent = mainFrame
+
+-- ЗАГОЛОВОК НАСТРОЕК (ПОД TELEPORT)
+local settingsHeader = Instance.new("Frame")
+settingsHeader.Size = UDim2.new(1, 0, 0, 30)
+settingsHeader.Position = UDim2.new(0, 0, 0, 0)
+settingsHeader.BackgroundColor3 = Color3.fromRGB(20, 5, 40)
+settingsHeader.BackgroundTransparency = 0.2
+settingsHeader.ZIndex = 3
+settingsHeader.Parent = settingsFrame
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 12)
+headerCorner.Parent = settingsHeader
+
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.Size = UDim2.new(1, 0, 1, 0)
+settingsTitle.Position = UDim2.new(0, 0, 0, 0)
+settingsTitle.BackgroundTransparency = 1
+settingsTitle.Text = "⚙️ Настройки"
+settingsTitle.TextColor3 = Color3.fromRGB(255, 200, 220)
+settingsTitle.TextSize = 18
+settingsTitle.Font = Enum.Font.GothamBold
+settingsTitle.TextXAlignment = Enum.TextXAlignment.Center
+settingsTitle.ZIndex = 3
+settingsTitle.Parent = settingsHeader
+
+-- ПРОКРУТКА
+local scrollContainer = Instance.new("ScrollingFrame")
+scrollContainer.Size = UDim2.new(1, 0, 0, 250)
+scrollContainer.Position = UDim2.new(0, 0, 0, 30)
+scrollContainer.BackgroundTransparency = 1
+scrollContainer.BorderSizePixel = 0
+scrollContainer.ScrollBarThickness = 4
+scrollContainer.ScrollBarImageColor3 = Color3.fromRGB(200, 100, 180)
+scrollContainer.ZIndex = 3
+scrollContainer.Parent = settingsFrame
+
+local scrollContent = Instance.new("Frame")
+scrollContent.Size = UDim2.new(1, 0, 0, 100)
+scrollContent.BackgroundTransparency = 1
+scrollContent.Parent = scrollContainer
+scrollContainer.CanvasSize = UDim2.new(0, 0, 0, 100)
+
+local function createSettingsButton(text, yPos, icon, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.85, 0, 0, 38)
+    btn.Position = UDim2.new(0.075, 0, 0, yPos)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 10, 55)
+    btn.BackgroundTransparency = 0.2
+    btn.Text = icon .. " " .. text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 15
+    btn.Font = Enum.Font.GothamBold
+    btn.AutoButtonColor = false
+    btn.BorderSizePixel = 0
+    btn.ZIndex = 3
+    btn.Parent = scrollContent
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 12)
+    btnCorner.Parent = btn
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+-- ТОЛЬКО Infinite Yield (Telegram УБРАН)
+createSettingsButton("Infinite Yield", 10, "🚀", function()
+    showNotification("🚀 Загрузка", "Infinite Yield запускается...", "🚀")
+    loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()
+end)
+
+-- Версия
+local versionLabel = Instance.new("TextLabel")
+versionLabel.Size = UDim2.new(1, 0, 0, 20)
+versionLabel.Position = UDim2.new(0, 0, 0, 105)
+versionLabel.BackgroundTransparency = 1
+versionLabel.Text = "version 0.1.0"
+versionLabel.TextColor3 = Color3.fromRGB(150, 120, 160)
+versionLabel.TextSize = 12
+versionLabel.Font = Enum.Font.Gotham
+versionLabel.TextXAlignment = Enum.TextXAlignment.Center
+versionLabel.ZIndex = 3
+versionLabel.Parent = scrollContent
+
+-- ========================================
+-- 7. КНОПКИ УПРАВЛЕНИЯ
+-- ========================================
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Size = UDim2.new(0, 28, 0, 28)
+minimizeBtn.Position = UDim2.new(1, -100, 0, 6)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(200, 100, 180)
+minimizeBtn.BackgroundTransparency = 0.3
+minimizeBtn.Text = "━"
+minimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minimizeBtn.TextSize = 18
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.AutoButtonColor = false
+minimizeBtn.BorderSizePixel = 0
+minimizeBtn.ZIndex = 2
+minimizeBtn.Parent = mainFrame
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 10)
+minCorner.Parent = minimizeBtn
+
+local settingsToggleBtn = Instance.new("TextButton")
+settingsToggleBtn.Size = UDim2.new(0, 28, 0, 28)
+settingsToggleBtn.Position = UDim2.new(1, -68, 0, 6)
+settingsToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 180, 100)
+settingsToggleBtn.BackgroundTransparency = 0.3
+settingsToggleBtn.Text = "⚙️"
+settingsToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+settingsToggleBtn.TextSize = 16
+settingsToggleBtn.Font = Enum.Font.GothamBold
+settingsToggleBtn.AutoButtonColor = false
+settingsToggleBtn.BorderSizePixel = 0
+settingsToggleBtn.ZIndex = 2
+settingsToggleBtn.Parent = mainFrame
+local settingsCorner = Instance.new("UICorner")
+settingsCorner.CornerRadius = UDim.new(0, 10)
+settingsCorner.Parent = settingsToggleBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0, 6)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "❌"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 20
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.AutoButtonColor = false
+closeBtn.BorderSizePixel = 0
+closeBtn.ZIndex = 2
+closeBtn.Parent = mainFrame
+
+-- ========================================
+-- 8. МАЛЕНЬКАЯ КНОПКА T
+-- ========================================
+local smallButton = Instance.new("TextButton")
+smallButton.Size = UDim2.new(0, 50, 0, 50)
+smallButton.Position = UDim2.new(0, 20, 0, 80)
+smallButton.BackgroundColor3 = Color3.fromRGB(20, 5, 40)
+smallButton.BackgroundTransparency = 0.3
+smallButton.Text = "T"
+smallButton.TextColor3 = Color3.fromRGB(255, 200, 220)
+smallButton.TextSize = 30
+smallButton.Font = Enum.Font.GothamBold
+smallButton.TextStrokeTransparency = 0
+smallButton.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+smallButton.AutoButtonColor = false
+smallButton.BorderSizePixel = 0
+smallButton.Visible = false
+smallButton.Parent = screenGui
+
+local smallGlow = Instance.new("Frame")
+smallGlow.Size = UDim2.new(1, 6, 1, 6)
+smallGlow.Position = UDim2.new(0, -3, 0, -3)
+smallGlow.BackgroundColor3 = Color3.fromRGB(200, 100, 180)
+smallGlow.BackgroundTransparency = 0.3
+smallGlow.BorderSizePixel = 1
+smallGlow.BorderColor3 = Color3.fromRGB(255, 200, 220)
+smallGlow.ZIndex = 0
+smallGlow.Parent = smallButton
+local smallGlowCorner = Instance.new("UICorner")
+smallGlowCorner.CornerRadius = UDim.new(0, 14)
+smallGlowCorner.Parent = smallGlow
+
+local smallCorner = Instance.new("UICorner")
+smallCorner.CornerRadius = UDim.new(0, 14)
+smallCorner.Parent = smallButton
+
+-- ========================================
+-- 9. ЛОГИКА НАСТРОЕК
+-- ========================================
+local function openSettings()
+    inSettings = true
+    for _, btn in ipairs(mainButtons) do btn.Visible = false end
+    statusLabel.Visible = false
+    settingsFrame.Visible = true
+    settingsToggleBtn.Text = "🏠"
+    settingsToggleBtn.BackgroundColor3 = Color3.fromRGB(100, 200, 150)
+end
+
+local function closeSettings()
+    inSettings = false
+    for _, btn in ipairs(mainButtons) do btn.Visible = true end
+    statusLabel.Visible = true
+    settingsFrame.Visible = false
+    settingsToggleBtn.Text = "⚙️"
+    settingsToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 180, 100)
+end
+
+settingsToggleBtn.MouseButton1Click:Connect(function()
+    if inSettings then closeSettings() else openSettings() end
+end)
+
+-- ========================================
+-- 10. ЗАКРЫТИЕ, СВЁРТЫВАНИЕ, ПЕРЕТАСКИВАНИЕ
+-- ========================================
+local function closeScript()
+    scriptActive = false
+    screenGui:Destroy()
+    print("❌ Teleport System закрыт")
+end
+
+local function minimizeGUI()
+    isMinimized = true
+    mainFrame.Visible = false
+    smallButton.Visible = true
+    showNotification("📦 Свернуто", "Нажмите T для разворачивания", "📦")
+end
+
+local function maximizeGUI()
+    isMinimized = false
+    mainFrame.Visible = true
+    smallButton.Visible = false
+    showNotification("📂 Развернуто", "Teleport System готов к работе", "📂")
+end
+
+minimizeBtn.MouseButton1Click:Connect(minimizeGUI)
+smallButton.MouseButton1Click:Connect(maximizeGUI)
+closeBtn.MouseButton1Click:Connect(closeScript)
+
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        isDraggingGUI = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                isDraggingGUI = false
+            end
+        end)
+    end
+end)
+
+userInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+        if isDraggingGUI then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+smallButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        isDraggingSmall = true
+        dragStart = input.Position
+        startPos = smallButton.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                isDraggingSmall = false
+            end
+        end)
+    end
+end)
+
+userInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+        if isDraggingSmall then
+            local delta = input.Position - dragStart
+            smallButton.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+-- ========================================
+-- 11. ПЕРЕПОДКЛЮЧЕНИЕ ПЕРСОНАЖА И ЗАПУСК
+-- ========================================
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+    statusLabel.Text = "● Персонаж обновлен"
+    statusLabel.TextColor3 = Color3.fromRGB(200, 180, 210)
+end)
+
+mainFrame.BackgroundTransparency = 1
+local appearTween = tweenService:Create(mainFrame, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+    BackgroundTransparency = 0.15
+})
+appearTween:Play()
+
+showNotification("✅ Скрипт запущен", "Teleport System v7.6 готов к работе", "✅")
+
+print("🌸 Teleport System v7.6 by KiselST загружен!")
